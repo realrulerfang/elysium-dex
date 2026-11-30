@@ -1,66 +1,3 @@
-'use client';
-import { useEffect, useState } from 'react';
-import Image from 'next/image';
-import { useQuery } from '@tanstack/react-query';
-import { useConnection, usePublicClient, useSwitchChain, useWalletClient } from 'wagmi';
-import { formatUnits, erc20Abi, type Abi, type Address, type Hash } from 'viem';
-import { elysium, explorer, localDemo, routerAddress } from '../lib/config';
-import { routerAbi } from '../lib/abi';
-import { amount, display, impactBps, liquidityAmounts, minimum, quote } from '../lib/math';
-import { readPool } from '../lib/pool';
-import { isFreshMarketPrice, isDisplayableMarketPrice, type MarketPrice } from '../lib/market-price';
-import { pairedLiquidityInput } from '../lib/liquidity-input';
-import {markets} from '../lib/tokens';
-import {matchAmount} from '../lib/pair-input';
-import {swapPlan,liquidityPlan} from '../lib/transactions';
-import { WalletMenu } from './wallet-menu';
-import { BalanceButtons } from './balance-buttons';
-import { gasReserve } from '../lib/balance-fill';
-import { Orbit } from './orbit';
-import { FeePanel } from './fee-panel';
-import { bufferedFees, transactionError } from '../lib/transaction-feedback';
-function TokenIcon({symbol}:{symbol:string}){return <Image className="tokenIcon" src={`/tokens/${symbol.toLowerCase()}.svg`} width={32} height={32} alt="" aria-hidden="true"/>;}
-const errorText=transactionError;
-function short(address:string){return `${address.slice(0,6)}…${address.slice(-4)}`;}
-export default function Home(){
- const [mounted,setMounted]=useState(false);
- useEffect(()=>setMounted(true),[]);
- const {address,chainId,isConnected}=useConnection();
- const {switchChain,isPending:switching,error:switchError}=useSwitchChain();
- const client=usePublicClient({chainId:elysium.id});const {data:wallet}=useWalletClient();
- const [tab,setTab]=useState<'swap'|'add'|'remove'>('swap');
- const [marketId,setMarketId]=useState('HYPE-USDC');
- const selectedMarket=markets.find(m=>m.id===marketId)!;const {a,b}=selectedMarket;
- const unavailable=a.unavailable||b.unavailable;
- const [hypeIn,setHypeIn]=useState(true);const [input,setInput]=useState('');
- const [liquidityInput,setLiquidityInput]=useState<{side:'hype'|'usdc';text:string}>({side:'usdc',text:''});const [percent,setPercent]=useState(25);
- const [bps,setBps]=useState(50);const [bootstrap,setBootstrap]=useState(false);
- const [busy,setBusy]=useState(false);const [status,setStatus]=useState('');const [error,setError]=useState('');const [hash,setHash]=useState<Hash>();
- const pool=useQuery({queryKey:['pool',elysium.id,routerAddress,marketId,address],queryFn:()=>readPool(client!,routerAddress!,a,b,address),enabled:!!client&&!!routerAddress&&!unavailable,refetchInterval:5000,retry:1});
- const [now,setNow]=useState(0);
- useEffect(()=>{setNow(Date.now());const timer=setInterval(()=>setNow(Date.now()),15000);return()=>clearInterval(timer);},[]);
- const market=useQuery<MarketPrice>({queryKey:['hype-market-reference'],queryFn:async()=>{
-  const response=await fetch('/api/market-price',{cache:'no-store',signal:AbortSignal.timeout(8000)});
-  if(!response.ok)throw Error('Reference unavailable');return response.json();
- },refetchInterval:30000,retry:1});
- const reference=!market.isError&&isFreshMarketPrice(market.data,now)?market.data:undefined;
- const displayedReference=isDisplayableMarketPrice(market.data,now)?market.data:undefined;
- const p=pool.data;const empty=p?.supply===0n;
- const [manualA,setManualA]=useState('');const [manualB,setManualB]=useState('');
- const referencePair=marketId==='HYPE-USDC';
- const paired=referencePair&&empty?pairedLiquidityInput(liquidityInput.text,liquidityInput.side,p?{hypeReserve:p.reserveA,usdcReserve:p.reserveB,supply:p.supply}:undefined,reference?.price):
-  p?matchAmount(liquidityInput.text,liquidityInput.side==='hype'?a.decimals:b.decimals,liquidityInput.side==='hype'?b.decimals:a.decimals,liquidityInput.side==='hype'?p.reserveA:p.reserveB,liquidityInput.side==='hype'?p.reserveB:p.reserveA):'';
- const manual=empty&&!referencePair;
- const hype=manual?manualA:liquidityInput.side==='hype'?liquidityInput.text:paired;
- const usdc=manual?manualB:liquidityInput.side==='usdc'?liquidityInput.text:paired;
- const inputToken=hypeIn?a:b,outputToken=hypeIn?b:a;
- useEffect(()=>setBootstrap(false),[hype,usdc]);
- function fill(side:'hype'|'usdc',text:string){setBootstrap(false);setLiquidityInput({side,text});if(side==='hype')setManualA(text);else setManualB(text);}
- function changeMarket(id:string){setMarketId(id);setInput('');setHypeIn(true);setManualA('');setManualB('');setLiquidityInput({side:'usdc',text:''});setBootstrap(false);setStatus('');setError('');setHash(undefined);}
- const n=amount(input,inputToken.decimals),h=amount(hype,a.decimals),u=amount(usdc,b.decimals);
- const output=p?quote(n,hypeIn?p.reserveA:p.reserveB,hypeIn?p.reserveB:p.reserveA):0n;
- const minOut=minimum(output,bps),impact=p?impactBps(n,output,hypeIn?p.reserveA:p.reserveB,hypeIn?p.reserveB:p.reserveA):0;
- const [usedH,usedU]=p?liquidityAmounts(h,u,p.reserveA,p.reserveB):[0n,0n];
  const lp=(p?.lpBalance??0n)*BigInt(percent)/100n;
  const removeH=p&&p.supply>0n?lp*p.reserveA/p.supply:0n,removeU=p&&p.supply>0n?lp*p.reserveB/p.supply:0n;
  const approvals=tab==='remove'?(p?.exists?[{token:p.pair,symbol:'LP tokens',amount:lp}]:[]):
@@ -119,6 +56,13 @@ export default function Home(){
     <h1>A way in.<br/><span>For everyone.</span></h1>
     <p>More tokens. Open liquidity.<br/>Trade Elysium testnet assets against HYPE and USDC.</p>
     <div className="heroVisual"><Orbit/><Image className="heroCharacter" src="/artwork/agent-k-kinetiq.png" width={1466} height={1073} sizes="(max-width: 760px) 92vw, 540px" priority alt="Agent K wearing mirrored sunglasses and a mechanical exoskeleton, with the Kinetiq wordmark on his science-fiction weapon."/><span className="imageCaption">ELYSIUM DEX</span></div>
+    <div className="marketCard" style={{marginTop:'16px'}}>
+     <div className="marketLabel">
+      <div><strong>FEATURED TOKEN <span>/ ELYSIUM</span></strong><small>CONTRACT ADDRESS</small></div>
+      <button type="button" onClick={() => navigator.clipboard.writeText(featuredTokenAddress)}>COPY CA</button>
+     </div>
+     <code style={{display:'block',marginTop:'12px',overflowWrap:'anywhere'}}>{featuredTokenAddress}</code>
+    </div>
     <div className="marketCard">
      <div className="marketLabel"><TokenIcon symbol="HYPE"/><div><strong>HYPE <span>/ USDC</span></strong><small>MAINNET SPOT REFERENCE</small></div><span className="feedState"><i className={reference?'':'offline'}/>{reference?'LIVE FEED':displayedReference?'LAST KNOWN':market.isPending?'CONNECTING':'UNAVAILABLE'}</span></div>
      <div className="marketNumbers"><strong>{displayedReference?displayedReference.price.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:4}):'—'}<small> USDC</small></strong><span className={displayedReference?.change24h!==null&&displayedReference?.change24h!==undefined?(displayedReference.change24h>=0?'positive':'negative'):''}>{displayedReference?.change24h!==null&&displayedReference?.change24h!==undefined?`${displayedReference.change24h>=0?'+':''}${displayedReference.change24h.toFixed(2)}%`:'—'}<small>24H</small></span></div>
