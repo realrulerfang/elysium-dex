@@ -21,7 +21,7 @@ import { FeePanel } from './fee-panel';
 import { bufferedFees, transactionError } from '../lib/transaction-feedback';
 function TokenIcon({symbol}:{symbol:string}){return <Image className="tokenIcon" src={`/tokens/${symbol.toLowerCase()}.svg`} width={32} height={32} alt="" aria-hidden="true"/>;}
 const errorText=transactionError;
-const featuredTokenAddress = '0x49c08c6bb912f512a467a2973fb93cb2c91436de';
+const featuredTokenAddress = '0x5c4cd88a8cc33c532bd6be849e0b0aa1ecaee4de';
 function short(address:string){return `${address.slice(0,6)}…${address.slice(-4)}`;}
 export default function Home(){
  const [mounted,setMounted]=useState(false);
